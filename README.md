@@ -11,14 +11,14 @@ A portable Antigravity plugin for building beginner-friendly, monochrome PDF stu
 Global Antigravity plugins live locally under `~/.gemini/config/plugins/`. To sync this plugin to another laptop, desktop, or WSL machine:
 
 ```bash
-# On this machine (once you create a private GitHub repo):
+# On this machine (already initialized):
 cd ~/.gemini/config/plugins/simple-study-guide
-git remote add origin git@github.com:<YOUR_USER>/simple-study-guide.git
-git push -u origin main
+git pull
 
 # On another machine (Linux / WSL / macOS):
 mkdir -p ~/.gemini/config/plugins
-git clone git@github.com:<YOUR_USER>/simple-study-guide.git ~/.gemini/config/plugins/simple-study-guide
+git clone https://github.com/EvanDSiever/simple-study-guide.git ~/.gemini/config/plugins/simple-study-guide
+# (or via SSH: git@github.com:EvanDSiever/simple-study-guide.git)
 ```
 
 On Windows (PowerShell outside WSL), clone into `%USERPROFILE%\.gemini\config\plugins\simple-study-guide`.
