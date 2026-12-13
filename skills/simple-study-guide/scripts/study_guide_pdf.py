@@ -131,6 +131,29 @@ def _render_table(tbl: dict) -> str:
     )
 
 
+def steps_box(title: str, lines: list[str]) -> dict:
+    """Create a structured line-by-line worked example or solution box."""
+    return {"type": "steps", "title": title, "lines": lines}
+
+
+def anatomy_box(title: str, lines: list[str]) -> dict:
+    """Create a plain-English piece-by-piece formula breakdown box."""
+    return {"type": "anatomy", "title": title, "lines": lines}
+
+
+def list_box(title: str, items: list[str]) -> dict:
+    """Create a spacious separated-line list box for multi-part components."""
+    return {"type": "list", "title": title, "items": items}
+
+
+def _render_structured_box(block: dict, css_class: str) -> str:
+    title = block.get("title", "")
+    lines = block.get("lines") if "lines" in block else block.get("items", [])
+    title_html = f'  <p class="box-title">{title}</p>\n' if title else ""
+    lines_html = "\n".join(f'  <p class="box-line">{line}</p>' for line in lines)
+    return f'<div class="structured-box {css_class}">\n{title_html}{lines_html}\n</div>'
+
+
 def render_sections_spec(spec: dict, base_dir: Path) -> str:
     """Compile structured JSON section blocks or raw body_html into document HTML."""
     img_map: dict[str, str] = {}
@@ -164,6 +187,12 @@ def render_sections_spec(spec: dict, base_dir: Path) -> str:
                         inner.append(code_block(block["code"]))
                     elif btype == "table":
                         inner.append(_render_table(block))
+                    elif btype == "steps":
+                        inner.append(_render_structured_box(block, "steps-box"))
+                    elif btype == "anatomy":
+                        inner.append(_render_structured_box(block, "anatomy-box"))
+                    elif btype == "list":
+                        inner.append(_render_structured_box(block, "list-box"))
                     elif btype == "raw":
                         inner.append(block["html"])
                 if sec.get("transition"):
@@ -360,6 +389,55 @@ strong {{
   text-align: center;
   break-inside: avoid;
   page-break-inside: avoid;
+}}
+
+.structured-box {{
+  margin: 5pt 0 8pt 0;
+  padding: 6.5pt 10pt;
+  border-radius: 3pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}}
+
+.steps-box {{
+  background: #f9fafb;
+  border: 0.75pt solid #d1d5db;
+  border-left: 2.5pt solid #374151;
+}}
+
+.anatomy-box {{
+  background: #f4f7fb;
+  border: 0.75pt solid #cbd5e1;
+  border-left: 2.5pt solid #334155;
+}}
+
+.list-box {{
+  background: #fbfcfd;
+  border: 0.75pt solid #d1d5db;
+  border-left: 2.5pt solid #4b5563;
+}}
+
+.box-title {{
+  margin: 0 0 3.5pt 0;
+  text-align: left;
+  font-size: 11.5pt;
+  font-weight: 700;
+  color: #000000;
+}}
+
+.box-line {{
+  margin: 0 0 2.8pt 0;
+  text-align: left;
+  font-size: 11.4pt;
+  line-height: 1.48;
+}}
+
+.list-box .box-line {{
+  margin-bottom: 4.5pt;
+}}
+
+.structured-box .box-line:last-child {{
+  margin-bottom: 0;
 }}
 
 .katex {{

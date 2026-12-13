@@ -1,10 +1,13 @@
 # Simple Study Guide (Antigravity Plugin)
 
-A portable Antigravity plugin for building beginner-friendly, monochrome PDF study guides with:
-- Ground-zero, simple-vocabulary explanations and worked numerical examples
-- Fluent justified prose (no semicolons, em-dashes, en-dashes, or subheading clutter)
+A portable Antigravity plugin for building intuitive, beginner-friendly PDF study guides with:
+- Concrete everyday round-number analogies before introducing technical jargon or formulas
+- Zero-jargon symbol and term translations directly inside the story on first use
+- Piece-by-piece plain-English formula anatomy boxes (`anatomy`) paired with story walkthroughs
+- Separate line-by-line worked examples (`steps`) and separated multi-part component lists (`list`)
+- Calm continuous prose (no semicolons, em-dashes, en-dashes, or subheading clutter)
 - `League Spartan` typography and offline `KaTeX` LaTeX math
-- Clean borderless monochrome diagrams rendered onto dedicated landscape or portrait pages
+- Borderless monochrome technical diagrams paired with optional editorial ink-and-watercolor analogy comics
 
 ## Sync Across Devices with Git
 

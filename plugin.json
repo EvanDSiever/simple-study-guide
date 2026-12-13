@@ -1,9 +1,9 @@
 {
   "name": "simple-study-guide",
   "displayName": "Simple Study Guide",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "repository": "https://github.com/EvanDSiever/simple-study-guide.git",
-  "description": "Create beginner-friendly, calm monochrome study guides and visual PDFs with simple vocabulary, concrete examples, fluent justified prose, rendered KaTeX math, and borderless diagrams.",
+  "description": "Create intuitive, beginner-friendly PDF study guides using everyday round-number analogies, zero-jargon symbol translations, piece-by-piece formula anatomy, line-by-line worked steps, rendered KaTeX math, borderless monochrome technical diagrams, and optional editorial analogy comics.",
   "suggestedPrompts": [
     "Make me a simple study guide PDF explaining this project from the basics",
     "Explain this new topic to me from scratch as a clean printable PDF guide",
