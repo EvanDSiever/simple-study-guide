@@ -1,12 +1,12 @@
 {
   "name": "simple-study-guide",
   "displayName": "Simple Study Guide",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "repository": "https://github.com/EvanDSiever/simple-study-guide.git",
-  "description": "Create intuitive, beginner-friendly PDF study guides using everyday round-number analogies, zero-jargon symbol translations, piece-by-piece formula anatomy, line-by-line worked steps, rendered KaTeX math, borderless monochrome technical diagrams, and optional editorial analogy comics.",
+  "description": "Create intuitive, beginner-friendly PDF study guides using everyday round-number analogies, borderless formal/informal term tables, unbreakable external-titled color-coded containers, structured worked examples, annotated macOS code windows, inline editorial analogy comics, dedicated full-page colorful technical diagrams, and offline KaTeX math.",
   "suggestedPrompts": [
     "Make me a simple study guide PDF explaining this project from the basics",
     "Explain this new topic to me from scratch as a clean printable PDF guide",
-    "Turn these technical notes into a beginner-friendly guide with diagrams"
+    "Turn these technical notes into a beginner-friendly guide with colorful diagrams and worked examples"
   ]
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render monochrome, fluent-prose PDF study guides with League Spartan and offline KaTeX."""
+"""Render fluent-prose PDF study guides with League Spartan, offline KaTeX, and color-coded blocks."""
 
 from __future__ import annotations
 
@@ -19,6 +19,44 @@ FONT_DIR = ASSETS_DIR / "fonts"
 KATEX_DIR = ASSETS_DIR / "katex"
 KATEX_FONT_DIR = KATEX_DIR / "fonts"
 
+CONTAINER_THEMES: dict[str, dict[str, str]] = {
+    "green": {
+        "title_fg": "#047857",
+        "badge_bg": "#d1fae5",
+        "box_bg": "#f3faf7",
+        "box_border": "#a7f3d0",
+        "accent": "#059669",
+    },
+    "blue": {
+        "title_fg": "#1d4ed8",
+        "badge_bg": "#dbeafe",
+        "box_bg": "#f2f6ff",
+        "box_border": "#bfdbfe",
+        "accent": "#2563eb",
+    },
+    "purple": {
+        "title_fg": "#6d28d9",
+        "badge_bg": "#ede9fe",
+        "box_bg": "#f8f5ff",
+        "box_border": "#ddd6fe",
+        "accent": "#7c3aed",
+    },
+    "teal": {
+        "title_fg": "#0f766e",
+        "badge_bg": "#ccfbf1",
+        "box_bg": "#f2fbfa",
+        "box_border": "#99f6e4",
+        "accent": "#0d9488",
+    },
+    "amber": {
+        "title_fg": "#b45309",
+        "badge_bg": "#fef3c7",
+        "box_bg": "#fffbeb",
+        "box_border": "#fde68a",
+        "accent": "#d97706",
+    },
+}
+
 
 def _b64_file(path: Path, mime: str) -> str:
     data = base64.b64encode(path.read_bytes()).decode("ascii")
@@ -36,6 +74,16 @@ def img_uri(path: Path) -> str:
         ".svg": "image/svg+xml",
     }
     return _b64_file(path, mime_map.get(ext, "image/png"))
+
+
+def _resolve_img_uri(raw_ref: str, img_map: dict[str, str], base_dir: Path) -> str:
+    """Resolve an image key from spec['images'] or a workspace-relative/absolute path."""
+    if raw_ref in img_map:
+        return img_map[raw_ref]
+    p = Path(raw_ref)
+    if not p.is_absolute():
+        p = base_dir / p
+    return img_uri(p)
 
 
 def build_league_spartan_css(font_dir: Path = FONT_DIR) -> str:
@@ -88,9 +136,24 @@ def build_offline_katex(
     return css_inlined, katex_js, auto_render_js
 
 
-def code_block(text: str) -> str:
-    """Wrap raw source/terminal snippet safely inside <pre><code>."""
-    return f"<pre><code>{html.escape(text)}</code></pre>"
+def code_block(text: str, title: str = "snippet") -> str:
+    """Wrap raw source/terminal snippet inside a compact standalone macOS editor window."""
+    safe_title = html.escape(title)
+    safe_code = html.escape(text)
+    return (
+        '<div class="macos-code-window">\n'
+        '  <div class="macos-code-titlebar">\n'
+        '    <span class="macos-dots">'
+        '<span class="dot dot-red"></span>'
+        '<span class="dot dot-yellow"></span>'
+        '<span class="dot dot-green"></span>'
+        "</span>\n"
+        f'    <span class="macos-code-title">{safe_title}</span>\n'
+        '    <span class="macos-dots-spacer"></span>\n'
+        "  </div>\n"
+        f"  <pre><code>{safe_code}</code></pre>\n"
+        "</div>"
+    )
 
 
 def lint_prose_body(body_html: str) -> None:
@@ -131,27 +194,184 @@ def _render_table(tbl: dict) -> str:
     )
 
 
-def steps_box(title: str, lines: list[str]) -> dict:
+def _render_borderless_table(
+    headers: list[str],
+    widths: list[str],
+    rows: list[list[str]],
+    extra_cls: str,
+) -> str:
+    """Render a borderless, transparent-cell table with a bold first column."""
+    ths = "".join(
+        f'<th style="width: {w};">{h}</th>' for h, w in zip(headers, widths)
+    )
+    body_rows = []
+    for row in rows:
+        cells = []
+        for idx, cell in enumerate(row):
+            cls = ' class="term-col"' if idx == 0 else ""
+            cells.append(f"<td{cls}>{cell}</td>")
+        body_rows.append("    <tr>" + "".join(cells) + "</tr>")
+    return (
+        f'<table class="borderless-table {extra_cls}">\n'
+        f"  <thead>\n    <tr>{ths}</tr>\n  </thead>\n"
+        f"  <tbody>\n" + "\n".join(body_rows) + "\n  </tbody>\n</table>"
+    )
+
+
+def _render_titled_container(tag: str, title: str, theme: str, inner_html: str) -> str:
+    """Wrap an external colored title + badge pill above an unbreakable tinted box."""
+    pal = CONTAINER_THEMES[theme]
+    badge_html = (
+        f'<span style="display: inline-block; padding: 1pt 6pt; margin-right: 6.5pt; '
+        f'border-radius: 3pt; background: {pal["badge_bg"]}; color: {pal["title_fg"]}; '
+        f'font-size: 8.1pt; font-weight: 700; letter-spacing: 0.35pt; vertical-align: 1pt;">{tag}</span>'
+    )
+    title_html = (
+        f'<p style="margin: 0 0 3.5pt 0; text-align: left; font-size: 11.1pt; '
+        f'font-weight: 700; color: {pal["title_fg"]}; line-height: 1.32;">{badge_html}{title}</p>'
+    )
+    box_html = (
+        f'<div style="margin: 0; padding: 7pt 11.5pt; background: {pal["box_bg"]}; '
+        f'border: 0.8pt solid {pal["box_border"]}; border-left: 3pt solid {pal["accent"]}; '
+        f'border-radius: 4pt;">{inner_html}</div>'
+    )
+    return (
+        '<div class="titled-container">\n'
+        f"  {title_html}\n"
+        f"  {box_html}\n"
+        "</div>"
+    )
+
+
+def steps_box(title: str, lines: list[str], tag: str = "WORKED EXAMPLE") -> dict:
     """Create a structured line-by-line worked example or solution box."""
-    return {"type": "steps", "title": title, "lines": lines}
+    return {"type": "steps", "title": title, "lines": lines, "tag": tag}
 
 
-def anatomy_box(title: str, lines: list[str]) -> dict:
+def worked_example(title: str, steps: list[dict], tag: str = "WORKED EXAMPLE") -> dict:
+    """Create a worked example with separate step titles, centered math, and bullet points."""
+    return {"type": "worked_example", "title": title, "steps": steps, "tag": tag}
+
+
+def anatomy_box(title: str, lines: list[str], tag: str = "FORMULA BREAKDOWN") -> dict:
     """Create a plain-English piece-by-piece formula breakdown box."""
-    return {"type": "anatomy", "title": title, "lines": lines}
+    return {"type": "anatomy", "title": title, "lines": lines, "tag": tag}
 
 
-def list_box(title: str, items: list[str]) -> dict:
-    """Create a spacious separated-line list box for multi-part components."""
-    return {"type": "list", "title": title, "items": items}
+def list_box(title: str, items: list[str], tag: str = "KEY RULES") -> dict:
+    """Create a spacious separated-line list box for multi-part rules or components."""
+    return {"type": "list", "title": title, "items": items, "tag": tag}
 
 
-def _render_structured_box(block: dict, css_class: str) -> str:
+def checklist_box(title: str, items: list[str], tag: str = "EXAM CHECKLIST") -> dict:
+    """Create an amber hanging-indent exam checklist or oral self-check box."""
+    return {"type": "checklist", "title": title, "items": items, "tag": tag}
+
+
+def math_box(latex: str | list[str], title: str = "Core Equations", tag: str = "EQUATIONS") -> dict:
+    """Create a purple displayed-math container with an external title."""
+    return {"type": "math", "latex": latex, "title": title, "tag": tag}
+
+
+def terms_table(rows: list[list[str]]) -> dict:
+    """Create a borderless 3-column Term / Formal Definition / Informal Definition table."""
+    return {"type": "terms_table", "rows": rows}
+
+
+def glossary_table(rows: list[list[str]]) -> dict:
+    """Create a borderless 2-column Quick-Reference Glossary table with bold Column 1."""
+    return {"type": "glossary_table", "rows": rows}
+
+
+def inline_figure(
+    image: str,
+    caption: str,
+    max_width: str = "100%",
+    max_height: str = "104mm",
+    alt: str = "Visual analogy comic",
+) -> dict:
+    """Embed an editorial analogy comic inline inside portrait reading flow."""
+    return {
+        "type": "inline_figure",
+        "image": image,
+        "caption": caption,
+        "max_width": max_width,
+        "max_height": max_height,
+        "alt": alt,
+    }
+
+
+def code_card(image: str, alt: str = "Annotated code block") -> dict:
+    """Embed a standalone annotated macOS code-window SVG outside callout boxes."""
+    return {"type": "code_card", "image": image, "alt": alt}
+
+
+def _render_worked_example(block: dict) -> str:
+    tag = block.get("tag", "WORKED EXAMPLE")
+    title = block.get("title", "Worked Example")
+    steps = block.get("steps", [])
+    step_blocks: list[str] = []
+    for idx, step in enumerate(steps):
+        mb = "0" if idx == len(steps) - 1 else "5pt"
+        inner: list[str] = [
+            f'<p style="margin: 0 0 2pt 0; text-align: left; font-size: 10.9pt; font-weight: 700; color: #064e3b;">{step["title"]}</p>'
+        ]
+        for expr in step.get("math", []):
+            inner.append(
+                f'<p style="margin: 1pt 10pt 2.2pt 10pt; text-align: center; font-size: 11pt; line-height: 1.44; color: #0f172a;">{expr}</p>'
+            )
+        bullets = step.get("bullets", [])
+        if bullets:
+            lis = "".join(
+                f'<li style="margin: 0 0 2pt 0; text-align: left; font-size: 10.7pt; line-height: 1.44; color: #1f2937;">{b}</li>'
+                for b in bullets
+            )
+            inner.append(
+                f'<ul style="margin: 1.5pt 0 2.5pt 18pt; padding: 0; list-style-type: disc;">{lis}</ul>'
+            )
+        step_blocks.append(f'<div style="margin: 0 0 {mb} 0;">' + "\n".join(inner) + "</div>")
+    return _render_titled_container(tag, title, "green", "\n".join(step_blocks))
+
+
+def _render_checklist(block: dict) -> str:
+    tag = block.get("tag", "EXAM CHECKLIST")
+    title = block.get("title", "Exam Checklist")
+    items = block.get("items", [])
+    rows_html = []
+    for i, item in enumerate(items):
+        mb = "0" if i == len(items) - 1 else "3.4pt"
+        rows_html.append(
+            f'<p style="margin: 0 0 {mb} 0; padding-left: 16pt; text-indent: -16pt; '
+            f'text-align: left; font-size: 10.9pt; line-height: 1.44; color: #111827;">{item}</p>'
+        )
+    return _render_titled_container(tag, title, "amber", "\n".join(rows_html))
+
+
+def _render_lines_container(block: dict, default_tag: str, theme: str, item_gap: str = "3.4pt") -> str:
+    tag = block.get("tag", default_tag)
     title = block.get("title", "")
     lines = block.get("lines") if "lines" in block else block.get("items", [])
-    title_html = f'  <p class="box-title">{title}</p>\n' if title else ""
-    lines_html = "\n".join(f'  <p class="box-line">{line}</p>' for line in lines)
-    return f'<div class="structured-box {css_class}">\n{title_html}{lines_html}\n</div>'
+    rows_html = []
+    for i, line in enumerate(lines):
+        mb = "0" if i == len(lines) - 1 else item_gap
+        rows_html.append(
+            f'<p style="margin: 0 0 {mb} 0; text-align: left; font-size: 11.0pt; line-height: 1.46; color: #0f172a;">{line}</p>'
+        )
+    return _render_titled_container(tag, title, theme, "\n".join(rows_html))
+
+
+def _render_math_container(block: dict) -> str:
+    raw = block["latex"]
+    exprs = raw if isinstance(raw, list) else [raw]
+    inner = "\n".join(
+        f'<div style="text-align: center; padding: 2pt 0; margin: 2pt 0;">$${expr}$$</div>'
+        for expr in exprs
+    )
+    title = block.get("title")
+    if title:
+        tag = block.get("tag", "EQUATIONS")
+        return _render_titled_container(tag, title, "purple", inner)
+    return f'<div class="math-box">\n{inner}\n</div>'
 
 
 def render_sections_spec(spec: dict, base_dir: Path) -> str:
@@ -176,33 +396,74 @@ def render_sections_spec(spec: dict, base_dir: Path) -> str:
             stype = sec.get("type", "text")
             if stype == "text":
                 cls = "text-page first-section" if (idx == 0 or sec.get("first")) else "text-page"
-                inner = [f"<h1>{sec['heading']}</h1>"]
+                inner: list[str] = []
+                heading = sec.get("heading", "")
+                if heading:
+                    inner.append(f"<h1>{heading}</h1>")
                 for block in sec.get("blocks", []):
                     btype = block.get("type", "paragraph")
                     if btype == "paragraph":
                         inner.append(f"<p>\n{block['html']}\n</p>")
                     elif btype == "math":
-                        inner.append(f'<div class="math-box">\n$${block["latex"]}$$\n</div>')
+                        inner.append(_render_math_container(block))
                     elif btype == "code":
-                        inner.append(code_block(block["code"]))
+                        inner.append(code_block(block["code"], title=block.get("title", "snippet")))
+                    elif btype == "code_card":
+                        uri = _resolve_img_uri(block["image"], img_map, base_dir)
+                        alt = html.escape(block.get("alt", "Annotated code block"))
+                        inner.append(
+                            '<div class="code-card-wrap">'
+                            f'<img src="{uri}" class="code-card-img" alt="{alt}" />'
+                            "</div>"
+                        )
+                    elif btype == "inline_figure":
+                        uri = _resolve_img_uri(block["image"], img_map, base_dir)
+                        alt = html.escape(block.get("alt", "Visual analogy comic"))
+                        mw = block.get("max_width", "100%")
+                        mh = block.get("max_height", "104mm")
+                        inner.append(
+                            '<figure class="inline-figure">'
+                            f'<img src="{uri}" style="max-width: {mw}; max-height: {mh};" class="inline-figure-img" alt="{alt}" />'
+                            f'<figcaption class="inline-caption">{block["caption"]}</figcaption>'
+                            "</figure>"
+                        )
                     elif btype == "table":
                         inner.append(_render_table(block))
+                    elif btype == "terms_table":
+                        inner.append(
+                            _render_borderless_table(
+                                ["Term", "Formal Definition", "Informal Definition"],
+                                ["21%", "41%", "38%"],
+                                block["rows"],
+                                "terms-table",
+                            )
+                        )
+                    elif btype == "glossary_table":
+                        inner.append(
+                            _render_borderless_table(
+                                ["Term", "Plain-English Summary &amp; Exam Takeaway"],
+                                ["26%", "74%"],
+                                block["rows"],
+                                "glossary-table",
+                            )
+                        )
+                    elif btype == "worked_example":
+                        inner.append(_render_worked_example(block))
+                    elif btype == "checklist":
+                        inner.append(_render_checklist(block))
                     elif btype == "steps":
-                        inner.append(_render_structured_box(block, "steps-box"))
+                        inner.append(_render_lines_container(block, "WORKED EXAMPLE", "green", item_gap="3.2pt"))
                     elif btype == "anatomy":
-                        inner.append(_render_structured_box(block, "anatomy-box"))
+                        inner.append(_render_lines_container(block, "FORMULA BREAKDOWN", "blue", item_gap="3.2pt"))
                     elif btype == "list":
-                        inner.append(_render_structured_box(block, "list-box"))
+                        inner.append(_render_lines_container(block, "KEY RULES", "teal", item_gap="4.5pt"))
                     elif btype == "raw":
                         inner.append(block["html"])
                 if sec.get("transition"):
                     inner.append(f'<p class="transition">\n{sec["transition"]}\n</p>')
                 chunks.append(f'<section class="{cls}">\n' + "\n\n".join(inner) + "\n</section>")
             elif stype in ("landscape", "portrait_visual"):
-                img_key = sec["image"]
-                uri = img_map.get(img_key) or img_uri(
-                    Path(img_key) if Path(img_key).is_absolute() else base_dir / img_key
-                )
+                uri = _resolve_img_uri(sec["image"], img_map, base_dir)
                 img_cls = "landscape-img" if stype == "landscape" else "portrait-img"
                 div_cls = "landscape-page" if stype == "landscape" else "portrait-visual-page"
                 alt = html.escape(sec.get("alt", "Study guide diagram"))
@@ -216,10 +477,7 @@ def render_sections_spec(spec: dict, base_dir: Path) -> str:
                 cols = []
                 for side in ("left", "right"):
                     item = sec[side]
-                    ik = item["image"]
-                    uri = img_map.get(ik) or img_uri(
-                        Path(ik) if Path(ik).is_absolute() else base_dir / ik
-                    )
+                    uri = _resolve_img_uri(item["image"], img_map, base_dir)
                     alt = html.escape(item.get("alt", "Visual panel"))
                     cols.append(
                         f'      <div class="pair-col">\n'
@@ -355,7 +613,7 @@ p {{
 }}
 
 p.transition {{
-  margin-top: 7.5pt;
+  margin-top: 9pt;
   padding: 6.5pt 10pt;
   background: #f9fafb;
   border-left: 2.5pt solid #374151;
@@ -380,64 +638,30 @@ strong {{
   border-radius: 2.5pt;
 }}
 
+.titled-container {{
+  margin: 11.5pt 0 14pt 0;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}}
+
 .math-box {{
-  margin: 6pt 0 9pt 0;
-  padding: 6.5pt 11pt;
-  background: #f9fafb;
-  border: 0.75pt solid #d1d5db;
-  border-radius: 3pt;
+  margin: 11.5pt 0 14pt 0;
+  padding: 7pt 11.5pt;
+  background: #f8f5ff;
+  border: 0.8pt solid #ddd6fe;
+  border-left: 3pt solid #7c3aed;
+  border-radius: 4pt;
   text-align: center;
   break-inside: avoid;
   page-break-inside: avoid;
 }}
 
 .structured-box {{
-  margin: 5pt 0 8pt 0;
-  padding: 6.5pt 10pt;
-  border-radius: 3pt;
+  margin: 11.5pt 0 14pt 0;
+  padding: 7pt 11.5pt;
+  border-radius: 4pt;
   break-inside: avoid;
   page-break-inside: avoid;
-}}
-
-.steps-box {{
-  background: #f9fafb;
-  border: 0.75pt solid #d1d5db;
-  border-left: 2.5pt solid #374151;
-}}
-
-.anatomy-box {{
-  background: #f4f7fb;
-  border: 0.75pt solid #cbd5e1;
-  border-left: 2.5pt solid #334155;
-}}
-
-.list-box {{
-  background: #fbfcfd;
-  border: 0.75pt solid #d1d5db;
-  border-left: 2.5pt solid #4b5563;
-}}
-
-.box-title {{
-  margin: 0 0 3.5pt 0;
-  text-align: left;
-  font-size: 11.5pt;
-  font-weight: 700;
-  color: #000000;
-}}
-
-.box-line {{
-  margin: 0 0 2.8pt 0;
-  text-align: left;
-  font-size: 11.4pt;
-  line-height: 1.48;
-}}
-
-.list-box .box-line {{
-  margin-bottom: 4.5pt;
-}}
-
-.structured-box .box-line:last-child {{
-  margin-bottom: 0;
 }}
 
 .katex {{
@@ -446,19 +670,80 @@ strong {{
   white-space: nowrap;
 }}
 
+.macos-code-window {{
+  margin: 10pt 0 12pt 0;
+  border: 0.8pt solid #cbd5e1;
+  border-radius: 7pt;
+  background: #ffffff;
+  overflow: hidden;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}}
+
+.macos-code-titlebar {{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4.5pt 9pt;
+  background: #f1f5f9;
+  border-bottom: 0.7pt solid #e2e8f0;
+}}
+
+.macos-dots {{
+  display: inline-flex;
+  align-items: center;
+  gap: 4.5pt;
+  width: 36pt;
+}}
+
+.macos-dots-spacer {{
+  width: 36pt;
+}}
+
+.dot {{
+  display: inline-block;
+  width: 7pt;
+  height: 7pt;
+  border-radius: 50%;
+}}
+
+.dot-red {{ background: #ff5f56; border: 0.4pt solid #e0443e; }}
+.dot-yellow {{ background: #ffbd2e; border: 0.4pt solid #dea123; }}
+.dot-green {{ background: #27c93f; border: 0.4pt solid #1aab29; }}
+
+.macos-code-title {{
+  font-size: 8.6pt;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.2;
+}}
+
+.macos-code-window pre {{
+  margin: 0;
+  padding: 7pt 10pt;
+  background: #ffffff;
+  border: none;
+  border-radius: 0;
+  font-family: 'Menlo', 'DejaVu Sans Mono', 'Liberation Mono', monospace;
+  font-size: 9.2pt;
+  line-height: 1.48;
+  color: #1e293b;
+  white-space: pre;
+  overflow-x: hidden;
+}}
+
 pre {{
-  margin: 6pt 0 9pt 0;
-  padding: 7.5pt 11pt;
-  background: #f9fafb;
-  border: 0.75pt solid #d1d5db;
-  border-left: 2.5pt solid #4b5563;
-  border-radius: 3pt;
-  font-family: 'DejaVu Sans Mono', 'Liberation Mono', monospace;
-  font-size: 10.6pt;
-  line-height: 1.55;
-  color: #111827;
-  white-space: pre-wrap;
-  word-break: break-word;
+  margin: 10pt 0 12pt 0;
+  padding: 7pt 10pt;
+  background: #ffffff;
+  border: 0.8pt solid #cbd5e1;
+  border-radius: 6pt;
+  font-family: 'Menlo', 'DejaVu Sans Mono', 'Liberation Mono', monospace;
+  font-size: 9.2pt;
+  line-height: 1.48;
+  color: #1e293b;
+  white-space: pre;
+  overflow-x: hidden;
   break-inside: avoid;
   page-break-inside: avoid;
 }}
@@ -466,7 +751,47 @@ pre {{
 pre code {{
   font-family: inherit;
   font-size: inherit;
-  line-height: 1.55;
+  line-height: inherit;
+}}
+
+.code-card-wrap {{
+  margin: 10pt 0 12pt 0;
+  padding: 0;
+  text-align: center;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}}
+
+.code-card-img {{
+  display: block;
+  margin: 0 auto;
+  width: 100%;
+  height: auto;
+  border: none;
+}}
+
+.inline-figure {{
+  margin: 10pt 0 14pt 0;
+  padding: 0;
+  text-align: center;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}}
+
+.inline-figure-img {{
+  display: block;
+  margin: 0 auto;
+  width: auto;
+  height: auto;
+  border: none;
+}}
+
+.inline-caption {{
+  margin: 4pt 0 0 0;
+  font-size: 9.7pt;
+  line-height: 1.38;
+  color: #374151;
+  text-align: left;
 }}
 
 table {{
@@ -502,6 +827,58 @@ td {{
 
 tbody tr:nth-child(even) td {{
   background: #f9fafb;
+}}
+
+table.borderless-table {{
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10pt 0 14pt 0;
+  font-size: 10.4pt;
+  border: none;
+  background: transparent;
+}}
+
+table.borderless-table.glossary-table {{
+  margin: 6pt 0 14pt 0;
+  font-size: 10.1pt;
+}}
+
+table.borderless-table th,
+table.borderless-table td,
+table.borderless-table tbody tr:nth-child(even) td {{
+  border: none;
+  background: transparent;
+  vertical-align: top;
+  text-align: left;
+}}
+
+table.borderless-table th {{
+  padding: 3pt 10pt 5pt 0;
+  font-weight: 700;
+  color: #000000;
+  vertical-align: bottom;
+}}
+
+table.borderless-table th:last-child,
+table.borderless-table td:last-child {{
+  padding-right: 0;
+}}
+
+table.borderless-table td {{
+  padding: 3.5pt 10pt 3.5pt 0;
+  font-weight: 400;
+  color: #111827;
+  line-height: 1.42;
+}}
+
+table.borderless-table.glossary-table td {{
+  padding: 2.2pt 10pt 2.2pt 0;
+  line-height: 1.38;
+}}
+
+table.borderless-table td.term-col {{
+  font-weight: 700;
+  color: #000000;
 }}
 
 .landscape-page {{
